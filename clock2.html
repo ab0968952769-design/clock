@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>時鐘</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@200;400&display=swap">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body {
+    display: grid; place-items: center; color: #fff;
+    font-family: Outfit, system-ui, sans-serif;
+    background: linear-gradient(170deg, #101a33, #3b3f6b 60%, #b9788a) center / cover;
+  }
+  /* 背景上的暗色層，讓時間看得清楚 */
+  body::before { content: ""; position: fixed; inset: 0; background: rgba(0,0,0,.25); }
+  main { position: relative; text-align: center; text-shadow: 0 2px 24px rgba(0,0,0,.4); }
+  #time { font-size: min(28vw, 55vh); font-weight: 200; line-height: 1; font-variant-numeric: tabular-nums; }
+  #date { font-size: max(16px, 3vmin); margin-top: 12px; opacity: .85; }
+  label {
+    position: fixed; bottom: calc(24px + env(safe-area-inset-bottom));
+    padding: 10px 20px; border-radius: 99px; background: rgba(0,0,0,.45);
+    cursor: pointer; transition: opacity .4s;
+  }
+  label.hide { opacity: 0; pointer-events: none; }
+  input { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <div id="time"></div>
+  <div id="date"></div>
+</main>
+<label id="button">更換背景<input type="file" id="picker" accept="image/*"></label>
+
+<script>
+const $ = id => document.getElementById(id);
+
+// 1. 時間與日期
+function tick() {
+  const now = new Date();
+  $('time').textContent = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  $('date').textContent = now.toLocaleDateString('zh-TW', { month: 'long', day: 'numeric', weekday: 'long' });
+  // 每分鐘微移位置，減少螢幕烙印
+  const m = now.getMinutes();
+  document.querySelector('main').style.transform = `translate(${m % 5 - 2}px, ${m % 3 - 1}px)`;
+}
+tick();
+setInterval(tick, 1000);
+
+// 2. 背景：存在手機瀏覽器裡 (IndexedDB)，不會上傳到 GitHub
+function show(file) {
+  document.body.style.backgroundImage = `url(${URL.createObjectURL(file)})`;
+}
+const request = indexedDB.open('clock', 1);
+request.onupgradeneeded = () => request.result.createObjectStore('files');
+request.onsuccess = () => {
+  const get = request.result.transaction('files').objectStore('files').get('background');
+  get.onsuccess = () => { if (get.result) show(get.result); };
+};
+$('picker').onchange = e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  show(file);
+  request.result.transaction('files', 'readwrite').objectStore('files').put(file, 'background');
+};
+
+// 3. 螢幕常亮
+let touched = false;
+async function keepAwake() {
+  try { await navigator.wakeLock.request('screen'); } catch (e) { /* 不支援或省電模式 */ }
+}
+document.addEventListener('visibilitychange', () => {
+  if (touched && document.visibilityState === 'visible') keepAwake();
+});
+
+// 4. 按鈕 4 秒後隱藏，點畫面再出現
+let timer;
+function showButton() {
+  $('button').classList.remove('hide');
+  clearTimeout(timer);
+  timer = setTimeout(() => $('button').classList.add('hide'), 4000);
+}
+document.addEventListener('click', () => { touched = true; keepAwake(); showButton(); });
+showButton();
+</script>
+</body>
+</html>
